@@ -1,0 +1,3 @@
+newmtl mat0
+map_Kd player_mat0_diff.jpg
+map_Ks player_mat0_spec.jpg

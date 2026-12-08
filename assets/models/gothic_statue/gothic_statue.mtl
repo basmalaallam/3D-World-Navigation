@@ -1,0 +1,3 @@
+newmtl mat0
+map_Kd gothic_statue_mat0_diff.jpg
+map_Ks gothic_statue_mat0_spec.jpg

@@ -1,0 +1,3 @@
+newmtl mat0
+map_Kd lion_head_mat0_diff.jpg
+map_Ks lion_head_mat0_spec.jpg

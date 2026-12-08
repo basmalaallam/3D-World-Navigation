@@ -1,0 +1,7 @@
+newmtl mat0
+map_Kd fancy_picture_frame_01_mat0_diff.jpg
+map_Ks fancy_picture_frame_01_mat0_spec.jpg
+
+newmtl mat1
+map_Kd fancy_picture_frame_01_mat1_diff.jpg
+map_Ks fancy_picture_frame_01_mat1_spec.jpg

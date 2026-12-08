@@ -1,0 +1,3 @@
+newmtl mat0
+map_Kd rockingchair_01_mat0_diff.jpg
+map_Ks rockingchair_01_mat0_spec.jpg

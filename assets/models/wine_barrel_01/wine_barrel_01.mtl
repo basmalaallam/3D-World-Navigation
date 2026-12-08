@@ -1,0 +1,3 @@
+newmtl mat0
+map_Kd wine_barrel_01_mat0_diff.jpg
+map_Ks wine_barrel_01_mat0_spec.jpg

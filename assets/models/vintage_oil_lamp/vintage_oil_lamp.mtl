@@ -1,0 +1,11 @@
+newmtl mat0
+map_Kd vintage_oil_lamp_mat0_diff.jpg
+map_Ks vintage_oil_lamp_mat0_spec.jpg
+
+newmtl mat1
+map_Kd vintage_oil_lamp_mat1_diff.jpg
+map_Ks vintage_oil_lamp_mat1_spec.jpg
+
+newmtl mat2
+map_Kd vintage_oil_lamp_mat2_diff.jpg
+map_Ks vintage_oil_lamp_mat2_spec.jpg
