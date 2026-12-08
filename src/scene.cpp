@@ -90,8 +90,8 @@ void buildMainHall(Scene& scene)
 
     // four interactive objects, each with a different animation, range, angle and camera spot
     makeInteractive(scene, bust, ANIM_ROTATE, 2.5f, 30.0f, glm::vec3(0.0f, 0.7f, 1.6f));
-    makeInteractive(scene, horse, ANIM_LIFT, 3.0f, 35.0f, glm::vec3(-1.2f, 0.8f, 2.2f));
-    makeInteractive(scene, clock, ANIM_SCALE, 3.0f, 25.0f, glm::vec3(3.0f, 0.5f, 0.0f));
+    makeInteractive(scene, horse, ANIM_LIFT, 3.0f, 35.0f, glm::vec3(-0.7f, 0.35f, 1.45f));
+    makeInteractive(scene, clock, ANIM_SCALE, 3.0f, 25.0f, glm::vec3(4.6f, 0.5f, 0.0f));
     makeInteractive(scene, painting, ANIM_COLOR, 4.0f, 20.0f, glm::vec3(0.0f, 0.0f, 2.8f));
     scene.objects[painting].tintColor = glm::vec3(1.6f, 0.3f, 0.3f);
 
@@ -134,9 +134,9 @@ void buildArchive(Scene& scene)
     int suitcase = addObject(scene, "Old Suitcase", "vintage_suitcase", glm::vec3(-4, 0, 7), 30.0f, 1.0f);
 
     makeInteractive(scene, microscope, ANIM_ROTATE, 2.5f, 30.0f, glm::vec3(0.0f, 0.5f, 1.0f));
-    makeInteractive(scene, oilLamp, ANIM_COLOR, 2.5f, 30.0f, glm::vec3(-0.3f, 0.4f, 1.2f));
-    makeInteractive(scene, crate, ANIM_LIFT, 3.0f, 35.0f, glm::vec3(-1.5f, 1.2f, 2.0f));
-    makeInteractive(scene, barrel, ANIM_SCALE, 3.0f, 30.0f, glm::vec3(-1.5f, 1.0f, -1.8f));
+    makeInteractive(scene, oilLamp, ANIM_COLOR, 2.2f, 25.0f, glm::vec3(-0.2f, 0.25f, 0.9f));
+    makeInteractive(scene, crate, ANIM_LIFT, 3.0f, 35.0f, glm::vec3(-1.0f, 0.75f, 1.35f));
+    makeInteractive(scene, barrel, ANIM_SCALE, 3.0f, 30.0f, glm::vec3(-1.7f, 0.7f, -2.0f));
     scene.objects[oilLamp].tintColor = glm::vec3(0.4f, 1.6f, 0.5f);
 
     scene.objects[hangingLamp].horror = HORROR_SWING;
@@ -191,6 +191,6 @@ glm::mat4 getObjectMatrix(const SceneObject& obj, float time, bool horrorOn)
 
 glm::vec3 getObjectCenter(const SceneObject& obj)
 {
-    float height = (obj.model.maxPoint.y - obj.model.minPoint.y) * obj.scale;
-    return obj.position + obj.animOffset + glm::vec3(0, height * 0.5f, 0);
+    glm::vec3 localCenter = (obj.model.minPoint + obj.model.maxPoint) * 0.5f;
+    return glm::vec3(getObjectMatrix(obj, 0.0f, false) * glm::vec4(localCenter, 1.0f));
 }

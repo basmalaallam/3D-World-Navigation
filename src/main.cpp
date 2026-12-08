@@ -27,6 +27,7 @@ const float MOVE_SPEED = 3.5f;          // metres per second
 const float TURN_SPEED = 90.0f;         // degrees per second
 const float FOV = 45.0f;
 const float INTERACT_DURATION = 5.0f;   // seconds
+extern const glm::vec3 PLAYER_EYE_OFFSET(0.0f, 1.65f, 0.0f);
 
 // ---------------- scenes ----------------
 Scene scenes[2];
@@ -110,6 +111,8 @@ void switchScene()
 int findInteractTarget()
 {
     Scene& scene = scenes[currentScene];
+    glm::vec3 eye = playerPos + PLAYER_EYE_OFFSET;
+    glm::vec3 look = getLookDirection();
     int best = -1;
     float bestDistance = 1000.0f;
     for (int i = 0; i < (int)scene.objects.size(); i++) {
@@ -121,8 +124,11 @@ int findInteractTarget()
         float distance = glm::length(toObject);
         if (distance > obj.range) continue;   // too far away
 
-        float angle = glm::degrees(acos(glm::clamp(glm::dot(glm::normalize(toObject), getForward()), -1.0f, 1.0f)));
-        if (angle > obj.maxAngle) continue;   // not looking at it
+        glm::vec3 aim = getObjectCenter(obj) - eye;
+        float aimDistance = glm::length(aim);
+        if (aimDistance < 0.0001f) continue;
+        float alignment = glm::dot(aim / aimDistance, look);
+        if (alignment < cos(glm::radians(obj.maxAngle))) continue;
 
         if (distance < bestDistance) {
             bestDistance = distance;
@@ -272,7 +278,7 @@ void getPlayerCamera(glm::vec3& eye, glm::vec3& target)
 {
     glm::vec3 look = getLookDirection();
     if (!thirdPerson) {
-        eye = playerPos + glm::vec3(0, 1.65f, 0);
+        eye = playerPos + PLAYER_EYE_OFFSET;
         target = eye + look;
     } else {
         glm::vec3 forward = getForward();
@@ -293,17 +299,7 @@ void getCamera(glm::vec3& eye, glm::vec3& target, glm::vec3& up, float aspect)
     up = glm::vec3(0, 1, 0);
     float tanHalf = tan(glm::radians(FOV / 2.0f));
 
-    if (activeObject >= 0) {
-        // move smoothly from the normal camera to the object's camera spot and back
-        SceneObject& obj = scene.objects[activeObject];
-        glm::vec3 normalEye, normalTarget;
-        getPlayerCamera(normalEye, normalTarget);
-        glm::vec3 center = getObjectCenter(obj);
-        float w = glm::smoothstep(0.0f, 1.0f, interactTime) *
-                  (1.0f - glm::smoothstep(INTERACT_DURATION - 1.0f, INTERACT_DURATION, interactTime));
-        eye = glm::mix(normalEye, center + obj.cameraOffset, w);
-        target = glm::mix(normalTarget, center, w);
-    } else if (viewMode == VIEW_TOP) {
+    if (viewMode == VIEW_TOP) {
         // high enough to see the whole floor
         float dist = glm::max(scene.halfWidth / (tanHalf * aspect), scene.halfDepth / tanHalf) * 1.15f;
         eye = glm::vec3(0, dist, 0);
@@ -319,6 +315,17 @@ void getCamera(glm::vec3& eye, glm::vec3& target, glm::vec3& up, float aspect)
         target = glm::vec3(0, scene.height * 0.3f, 0);
     } else {
         getPlayerCamera(eye, target);
+    }
+
+    if (activeObject >= 0) {
+        // Blend from the selected view to the exhibit and back.
+        const SceneObject& obj = scene.objects[activeObject];
+        glm::vec3 center = getObjectCenter(obj);
+        float blend = glm::smoothstep(0.0f, 1.0f, interactTime) *
+                      (1.0f - glm::smoothstep(INTERACT_DURATION - 1.0f, INTERACT_DURATION, interactTime));
+        eye = glm::mix(eye, center + obj.cameraOffset, blend);
+        target = glm::mix(target, center, blend);
+        up = glm::mix(up, glm::vec3(0, 1, 0), blend);
     }
 
     // horror effect: the camera shakes
@@ -343,7 +350,7 @@ void setLights(float time, const glm::vec3& eye)
     float moon = 0.8f + 0.2f * sin(time * 0.5f);
     if (horrorOn) moon = 0.25f;
     s.setVec3("dirLight.direction", glm::vec3(-0.3f, -1.0f, -0.4f));
-    s.setVec3("dirLight.ambient", glm::vec3(0.06f, 0.06f, 0.09f) * moon);
+    s.setVec3("dirLight.ambient", glm::vec3(0.13f, 0.13f, 0.16f) * moon);
     s.setVec3("dirLight.diffuse", glm::vec3(0.25f, 0.28f, 0.40f) * moon);
     s.setVec3("dirLight.specular", glm::vec3(0.2f, 0.2f, 0.3f) * moon);
 
@@ -361,10 +368,9 @@ void setLights(float time, const glm::vec3& eye)
             intensity = (n < 0.25f) ? 0.05f : 0.4f + 0.6f * n;
             color = glm::mix(color, glm::vec3(1.0f, 0.1f, 0.05f), 0.6f);
             if (i == 0 && scene.swingingLightObject >= 0) {
-                float length = scene.height - pos.y;
-                float angle = glm::radians(horrorAngle(HORROR_SWING, time));
-                pos.x += length * sin(angle);
-                pos.y += length * (1.0f - cos(angle));
+                const SceneObject& fixture = scene.objects[scene.swingingLightObject];
+                glm::vec4 localPosition = glm::inverse(getObjectMatrix(fixture, time, false)) * glm::vec4(pos, 1);
+                pos = glm::vec3(getObjectMatrix(fixture, time, true) * localPosition);
             }
         }
         color *= intensity;
@@ -436,9 +442,9 @@ void drawScene(float time, float aspect)
     lightingShader.setVec3("tint", glm::vec3(1.0f));
     for (size_t i = 0; i < scene.boxes.size(); i++) {
         Box& box = scene.boxes[i];
-        if (box.side == SIDE_CEILING && viewMode == VIEW_TOP && activeObject < 0) continue;
-        if (box.side == SIDE_FRONT_WALL && viewMode == VIEW_FRONT && activeObject < 0) continue;
-        if (box.side == SIDE_RIGHT_WALL && viewMode == VIEW_SIDE && activeObject < 0) continue;
+        if (box.side == SIDE_CEILING && viewMode == VIEW_TOP) continue;
+        if (box.side == SIDE_FRONT_WALL && viewMode == VIEW_FRONT) continue;
+        if (box.side == SIDE_RIGHT_WALL && viewMode == VIEW_SIDE) continue;
         glm::mat4 model = glm::translate(glm::mat4(1.0f), box.center);
         model = glm::scale(model, box.size);
         lightingShader.setMat4("model", model);

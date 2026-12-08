@@ -18,11 +18,13 @@ extern bool thirdPerson, horrorOn;
 extern int activeObject;
 extern float interactTime;
 extern int windowWidth, windowHeight;
+extern const glm::vec3 PLAYER_EYE_OFFSET;
 enum ViewMode { VIEW_PLAYER, VIEW_TOP, VIEW_FRONT, VIEW_SIDE };
 extern ViewMode viewMode;
 extern Button buttons[4];
 void drawScene(float time, float aspect);
 void drawUI(float fps);
+void getCamera(glm::vec3& eye, glm::vec3& target, glm::vec3& up, float aspect);
 int findInteractTarget();
 void updateInteraction(float deltaTime);
 void pressViewButton(int index);
@@ -60,15 +62,18 @@ static void place(int scene, float x, float z, float yawDeg, float pitchDeg = 0)
 }
 
 // Put the player in front of an object (distance d, looking straight at it) and check E.
-static void checkObject(int scene, int i, float d, float offAngle, const char* label)
+static void checkObject(int scene, int i, float d, float yawOffset, const char* label, float pitchOffset = 0)
 {
     SceneObject& o = scenes[scene].objects[i];
     glm::vec3 dir = glm::normalize(glm::vec3(o.cameraOffset.x, 0, o.cameraOffset.z));
     glm::vec3 p = o.position + dir * d;
-    float y = glm::degrees(atan2(-dir.z, -dir.x)) + offAngle;
-    place(scene, p.x, p.z, y);
+    p.y = 0.0f;
+    glm::vec3 aim = getObjectCenter(o) - (p + PLAYER_EYE_OFFSET);
+    float aimYaw = glm::degrees(atan2(aim.z, aim.x));
+    float aimPitch = glm::degrees(atan2(aim.y, glm::length(glm::vec2(aim.x, aim.z))));
+    place(scene, p.x, p.z, aimYaw + yawOffset, aimPitch + pitchOffset);
     int t = findInteractTarget();
-    printf("  %-18s %-28s dist %.1f angle %+5.1f -> %s\n", o.name.c_str(), label, d, offAngle,
+    printf("  %-18s %-28s dist %.1f -> %s\n", o.name.c_str(), label, d,
            t == i ? "CAN interact" : (t < 0 ? "no target" : scenes[scene].objects[t].name.c_str()));
 }
 
@@ -83,6 +88,8 @@ void runAutotest(GLFWwindow* window)
             checkObject(s, i, o.range * 0.7f, 0, "close, looking at it");
             checkObject(s, i, o.range + 0.5f, 0, "too far");
             checkObject(s, i, o.range * 0.7f, o.maxAngle + 10, "close, looking away");
+            float pitchOffset = getObjectCenter(o).y < PLAYER_EYE_OFFSET.y ? o.maxAngle + 10 : -o.maxAngle - 10;
+            checkObject(s, i, o.range * 0.7f, 0, "close, looking up/down", pitchOffset);
         }
 
     // 2) boundaries: try to stand outside the room
@@ -106,6 +113,28 @@ void runAutotest(GLFWwindow* window)
         printf("  click %-12s -> viewMode %d thirdPerson %d\n", buttons[b].label.c_str(), (int)viewMode, (int)thirdPerson);
     }
     viewMode = VIEW_PLAYER;
+
+    // An inspection should start and finish at the selected overview camera.
+    currentScene = 0;
+    for (ViewMode overview : { VIEW_TOP, VIEW_FRONT, VIEW_SIDE }) {
+        viewMode = overview;
+        glm::vec3 baseEye, baseTarget, baseUp;
+        glm::vec3 eye, target, up;
+        const float aspect = 16.0f / 9.0f;
+        getCamera(baseEye, baseTarget, baseUp, aspect);
+        activeObject = 0;
+        interactTime = 0.0f;
+        getCamera(eye, target, up, aspect);
+        bool sameStart = eye == baseEye && target == baseTarget && up == baseUp;
+        updateInteraction(2.5f);
+        getCamera(eye, target, up, aspect);
+        bool reachedExhibit = glm::length(target - getObjectCenter(scenes[0].objects[0])) < 0.001f;
+        updateInteraction(2.5f);
+        getCamera(eye, target, up, aspect);
+        bool sameEnd = activeObject < 0 && eye == baseEye && target == baseTarget && up == baseUp;
+        printf("Overview inspection %d: %s\n", overview,
+               sameStart && reachedExhibit && sameEnd ? "PASS" : "FAIL");
+    }
 
     // 4) screenshots
     const char* sceneTag[2] = { "hall", "archive" };
