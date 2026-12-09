@@ -30,6 +30,7 @@ Run it from the project folder or the `build` folder. The program finds `shaders
 | E | Interact with the object you are near and looking at |
 | TAB | Switch scene (any time) |
 | F | Horror effect on / off (any time, both scenes) |
+| L | Flashlight on / off |
 | 1 / 2 / 3 / 4 or click the buttons | Top / Front / Side / Perspective |
 | ESC | Quit |
 
@@ -45,6 +46,7 @@ DMET502_Project2_Museum/
     model.h/.cpp  OBJ + MTL loader, texture loading (stb_image), cube used for the room
     shader.h/.cpp loads/compiles GLSL files, uniform helpers
     ui.h/.cpp     2D text and the four on-screen buttons
+    audio.h/.cpp  bonus: sound effects and looping background music (miniaudio)
   shaders/
     lighting.vert/.frag  Phong lighting with diffuse + specular maps, directional, 2 point and spot light (Lab 5)
     lamp.vert/.frag      the small glowing bulbs that show where the point lights are
@@ -53,7 +55,8 @@ DMET502_Project2_Museum/
     models/<name>/      one folder per model: .obj, .mtl, diffuse map, specular map
     textures/           floor, wall and ceiling textures (+ specular maps)
     ui/font.png         font image for the on-screen text
-  external/             GLFW, GLAD, GLM, stb_image
+    sounds/             the 8 sound files (.wav)
+  external/             GLFW, GLAD, GLM, stb_image, miniaudio
   tools/                helper scripts (NOT needed to build or run, see below)
   build.bat, CMakeLists.txt
 ```
@@ -86,6 +89,7 @@ DMET502_Project2_Museum/
 | Lighting in shaders, visible on textured models | Phong (ambient + diffuse + specular) with diffuse and specular maps, normal matrix, attenuation, soft spotlight edge |
 | Lights change automatically | moonlight slowly brightens/darkens, chandelier pulses, emergency light / oil lamp fades in and out |
 | Horror effect toggle (F) | camera shake, lights flicker/turn red/dim and the main lamp swings, objects move on their own |
+| Bonus: sound effects | 8 sounds, see the Bonus section below |
 | OpenGL 3.3 core, own shaders | `glfwWindowHint` 3.3 core profile, shaders in `shaders/` |
 
 ### Models
@@ -107,12 +111,32 @@ DMET502_Project2_Museum/
 Interaction settings (range in metres / max angle):
 bust 2.5 / 30°, horse 3 / 35°, clock 3 / 25°, painting 4 / 20°, microscope 2.5 / 30°, oil lamp 2.5 / 30°, crate 3 / 35°, barrel 3 / 30°.
 
+## Bonus: sound
+
+The PDF asks for 5 different sound effects for the bonus. The project has 8, one for every example in the PDF:
+
+| PDF example | Sound file | When it plays (code in `main.cpp`) |
+|---|---|---|
+| Player movement | `footstep.wav` | every 0.45 s while W/A/S/D is held (`processMovement`) |
+| Objects' interactions | `interact.wav` | when E starts an interaction (`keyCallback`) |
+| Hitting boundaries | `bump.wav` | when the player walks into a wall (`processMovement`, at most every 0.6 s) |
+| Camera views | `camera.wav` | when a view button or key 1–4 is pressed (`pressViewButton`) |
+| Background music | `music.wav` | loops all the time; louder in horror mode (`startMusic`, `setMusicVolume`) |
+| Light animations on keypresses | `flashlight.wav` | L turns the flashlight on/off (`keyCallback`, `setLights`) |
+| Switching between scenes | `switch.wav` | TAB (`keyCallback`) |
+| Horror sound effect | `horror.wav` | when F turns the horror effect on (`keyCallback`) |
+
+`audio.cpp` uses miniaudio (one header file, public domain). `playSound("name")` plays
+`assets/sounds/name.wav` once, and several sounds can play at the same time. If no audio
+device is found, the game still runs without sound.
+
 ## Important code, short explanation
 
 - **Main loop (`main.cpp`)**: each frame computes `deltaTime`, moves the player (`processMovement`), updates the interaction (`updateInteraction`), draws the 3D scene (`drawScene`) and then the 2D HUD (`drawUI`).
 - **Camera (`getCamera`)**: picks the eye and target for the current view. First person = player's eyes; third person = behind and over the shoulder; Top/Front/Side = fixed cameras outside the room. During an interaction it blends (`glm::mix` with `smoothstep`) from the normal camera to the object's camera spot and back. In horror mode a small `sin`-based shake is added.
 - **Interaction (`findInteractTarget`, `updateInteraction`)**: the angle is `acos(dot(directionToObject, playerForward))`. The animation uses `sin(p * π)`, so it goes 0 → 1 → 0, and `resetObject` puts everything back at the end.
 - **Lighting (`lighting.frag`)**: same structure as Lab 5 chapter 6: `CalcDirLight`, `CalcPointLight`, `CalcSpotLight`, results added. The diffuse map gives the colour, the specular map controls the shine. `setLights` in `main.cpp` sends all the light values every frame (and makes them flicker in horror mode).
+- **Sound (`audio.cpp`)**: `initAudio` starts the miniaudio engine, `playSound` plays a .wav once, `startMusic` loops the music.
 - **Model loading (`model.cpp`)**: reads `v`, `vt`, `vn`, `f`, `usemtl` lines from the OBJ file and builds one VAO per material, with 8 floats per vertex (position, normal, uv), the same layout as the labs.
 
 ## Asset credits
@@ -125,6 +149,8 @@ bust 2.5 / 30°, horse 3 / 35°, clock 3 / 25°, painting 4 / 20°, microscope 2
 
 - `tools/get_models.py`: downloads and converts the models/textures (already done).
 - `tools/make_font.py`: made `assets/ui/font.png`.
+- `tools/make_sounds.py`: made the 8 sounds in `assets/sounds/` (synthesized with numpy, so no outside sound files or licences).
+- `tools/soundtest.cpp`: checks that every sound file loads and plays on the audio device.
 - `tools/autotest.cpp` + `tools/build_autotest.bat`: a separate test build that checks the interaction range/angle rules, the boundaries and the buttons, and saves screenshots of every view to `tools/shots/`. The normal build does not include it.
 
 ## Known limitations
@@ -132,4 +158,4 @@ bust 2.5 / 30°, horse 3 / 35°, clock 3 / 25°, painting 4 / 20°, microscope 2
 - The player model stands in its T-pose (the model is not animated).
 - The player can walk through furniture; only the room walls are boundaries (the PDF only asks for the room boundaries).
 - The chandelier and the hanging lamp each have one small glass/bulb part that came without a texture image, so that part uses a plain colour texture. The main parts of both models are textured.
-- The bonus sound effects were not added.
+- The sounds are simple synthesized effects, not recorded sounds.

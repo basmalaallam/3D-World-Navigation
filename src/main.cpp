@@ -3,7 +3,8 @@
 //   Scene 1: Main Hall      Scene 2: Underground Archive
 //
 // Controls: W/S/A/D move, arrow keys turn the view, E interact, TAB switch scene,
-//           F horror effect, 1-4 (or click the buttons) camera views, ESC quit.
+//           F horror effect, L flashlight, 1-4 (or click the buttons) camera views, ESC quit.
+// Bonus: 8 sound effects / music (audio.cpp).
 
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
@@ -19,6 +20,7 @@
 #include "model.h"
 #include "scene.h"
 #include "ui.h"
+#include "audio.h"
 
 // ---------------- settings ----------------
 int windowWidth = 1280;
@@ -51,6 +53,11 @@ float messageTimer = 0.0f;    // shows "nothing to interact with" for a short ti
 
 // ---------------- horror ----------------
 bool horrorOn = false;
+
+// ---------------- bonus: sound ----------------
+bool flashlightOn = true;   // L key
+float stepTimer = 0.0f;     // time until the next footstep sound
+float bumpTimer = 0.0f;     // so the "hit the wall" sound does not repeat every frame
 
 // ---------------- rendering ----------------
 Shader lightingShader;
@@ -138,6 +145,7 @@ int findInteractTarget()
 
 void pressViewButton(int index)
 {
+    playSound("camera");
     if (index == 0) viewMode = (viewMode == VIEW_TOP) ? VIEW_PLAYER : VIEW_TOP;
     if (index == 1) viewMode = (viewMode == VIEW_FRONT) ? VIEW_PLAYER : VIEW_FRONT;
     if (index == 2) viewMode = (viewMode == VIEW_SIDE) ? VIEW_PLAYER : VIEW_SIDE;
@@ -153,8 +161,19 @@ void keyCallback(GLFWwindow* window, int key, int scancode, int action, int mods
     if (action != GLFW_PRESS) return;
 
     if (key == GLFW_KEY_ESCAPE) glfwSetWindowShouldClose(window, true);
-    if (key == GLFW_KEY_TAB) switchScene();
-    if (key == GLFW_KEY_F) horrorOn = !horrorOn;
+    if (key == GLFW_KEY_TAB) {
+        switchScene();
+        playSound("switch");
+    }
+    if (key == GLFW_KEY_F) {
+        horrorOn = !horrorOn;
+        if (horrorOn) playSound("horror");
+        setMusicVolume(horrorOn ? 1.0f : 0.6f);   // the music gets louder in horror mode
+    }
+    if (key == GLFW_KEY_L) {
+        flashlightOn = !flashlightOn;
+        playSound("flashlight");
+    }
     if (key == GLFW_KEY_1) pressViewButton(0);
     if (key == GLFW_KEY_2) pressViewButton(1);
     if (key == GLFW_KEY_3) pressViewButton(2);
@@ -164,6 +183,7 @@ void keyCallback(GLFWwindow* window, int key, int scancode, int action, int mods
         int target = findInteractTarget();
         if (target >= 0) {
             activeObject = target;
+            playSound("interact");
             interactTime = 0.0f;
         } else {
             messageTimer = 1.5f;
@@ -226,6 +246,15 @@ void processMovement(GLFWwindow* window, float deltaTime)
     if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) playerPos -= right * step;
     if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) playerPos += right * step;
 
+    // footstep sound every 0.45 s while walking
+    bool walking = glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS || glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS ||
+                   glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS || glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS;
+    stepTimer -= deltaTime;
+    if (walking && stepTimer <= 0.0f) {
+        playSound("footstep");
+        stepTimer = 0.45f;
+    }
+
     float turn = TURN_SPEED * deltaTime;
     if (glfwGetKey(window, GLFW_KEY_LEFT) == GLFW_PRESS) yaw -= turn;
     if (glfwGetKey(window, GLFW_KEY_RIGHT) == GLFW_PRESS) yaw += turn;
@@ -236,8 +265,16 @@ void processMovement(GLFWwindow* window, float deltaTime)
     // boundaries: keep the player inside the room
     Scene& scene = scenes[currentScene];
     float margin = 0.5f;
-    playerPos.x = glm::clamp(playerPos.x, -scene.halfWidth + margin, scene.halfWidth - margin);
+    glm::vec3 before = playerPos;
     playerPos.z = glm::clamp(playerPos.z, -scene.halfDepth + margin, scene.halfDepth - margin);
+    playerPos.x = glm::clamp(playerPos.x, -scene.halfWidth + margin, scene.halfWidth - margin);
+
+    // sound when the player walks into a wall
+    bumpTimer -= deltaTime;
+    if (playerPos != before && bumpTimer <= 0.0f) {
+        playSound("bump");
+        bumpTimer = 0.6f;
+    }
 }
 
 // ===========================================================================
@@ -392,8 +429,8 @@ void setLights(float time, const glm::vec3& eye)
     // 3) Spotlight: the player's flashlight, pointing where the player looks
     glm::vec3 lightPos = playerPos + glm::vec3(0, 1.5f, 0);
     if (viewMode == VIEW_PLAYER && !thirdPerson && activeObject < 0) lightPos = eye;
-    float flash = 1.0f;
-    if (horrorOn && flickerNoise(time, 8.0f, 5.0f) < 0.15f) flash = 0.1f;   // flashlight sometimes fails
+    float flash = flashlightOn ? 1.0f : 0.0f;   // L turns the flashlight on / off
+    if (horrorOn && flickerNoise(time, 8.0f, 5.0f) < 0.15f) flash *= 0.1f;   // flashlight sometimes fails
     s.setVec3("spotLight.position", lightPos);
     s.setVec3("spotLight.direction", getLookDirection());
     s.setFloat("spotLight.cutOff", cos(glm::radians(12.5f)));
@@ -518,7 +555,7 @@ void drawUI(float fps)
 
     // controls help (bottom-left)
     uiRect(10, windowHeight - 46.0f, (float)windowWidth - 20, 36, glm::vec4(0, 0, 0, 0.5f));
-    uiText("WASD move   Arrows look   E interact   TAB switch scene   F horror   1-4 / mouse: views   ESC quit",
+    uiText("WASD move  Arrows look  E interact  TAB scene  F horror  L flashlight  1-4/mouse: views  ESC quit",
            20, windowHeight - 40.0f, 20, glm::vec4(0.85f, 0.85f, 0.85f, 1.0f));
 
     uiEnd();
@@ -567,6 +604,7 @@ int main()
     lightingShader.load("shaders/lighting.vert", "shaders/lighting.frag");
     lampShader.load("shaders/lamp.vert", "shaders/lamp.frag");
     uiInit(windowWidth, windowHeight);
+    initAudio();
     layoutButtons();
     cubeVAO = createCubeVAO();
 
@@ -585,6 +623,9 @@ int main()
     glfwTerminate();
     return 0;
 #endif
+
+    startMusic();
+    setMusicVolume(0.6f);
 
     float lastTime = (float)glfwGetTime();
     float fps = 60.0f;
@@ -612,6 +653,7 @@ int main()
         glfwPollEvents();
     }
 
+    closeAudio();
     glfwTerminate();
     return 0;
 }
